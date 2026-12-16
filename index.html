@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -909,14 +910,19 @@
         <div class="quick-shouts" id="quickShoutsBar">
           <button type="button" class="shout-chip" data-shout="Лохи! 😂">😂 Лохи!</button>
           <button type="button" class="shout-chip" data-shout="Жара! 🔥">🔥 Жара!</button>
-          <button type="button" class="shout-chip" data-shout="Фу, нагрёб! 🤢">🤢 Фу!</button>
+          <button type="button" class="shout-chip" data-shout="Фу, нагрёб! 🤢">🤢 Фу, нагрёб!</button>
           <button type="button" class="shout-chip" data-shout="По голимой! ⚡">⚡ По голимой!</button>
-          <button type="button" class="shout-chip" data-shout="Кто тут пидор? 👑">👑 Кто тут...</button>
+          <button type="button" class="shout-chip" data-shout="Ну ты и вася! 🤡">🤡 Ну ты и вася!</button>
+          <button type="button" class="shout-chip" data-shout="Гроб! 💀">💀 Гроб!</button>
+          <button type="button" class="shout-chip" data-shout="По пивку? 🍺">🍺 По пивку?</button>
+          <button type="button" class="shout-chip" data-shout="Тихо, думаю! 🤫">🤫 Тихо, думаю!</button>
+          <button type="button" class="shout-chip" data-shout="Корону поправь! 👑">👑 Корону поправь!</button>
           <button type="button" class="shout-chip" data-shout="Затащил! 😎">😎 Затащил!</button>
         </div>
         <div id="chatMessages" class="chat-messages">
           <div style="color:#94a3b8;font-style:italic;">Чат открыт. Напишите сообщение игрокам...</div>
         </div>
+        <div id="voiceStatusNote" class="hidden" style="font-size:11px;color:#fda4af;padding:2px 4px;"></div>
         <form id="chatForm" class="chat-form">
           <button type="button" id="voiceBtn" class="btn-voice" title="Голосовое сообщение (нажмите для записи/остановки)">🎙️ Голос</button>
           <input id="chatInput" type="text" placeholder="Написать в чат..." autocomplete="off" />
@@ -1211,7 +1217,7 @@
     const net = {
       mode: 'local',
       mqttClient: null,
-      myClientId: 'u_' + Math.random().toString(36).slice(2, 10),
+      myClientId: (function() { try { let id = localStorage.getItem('pidor_cid'); if (!id) { id = 'u_' + Math.random().toString(36).slice(2, 10); localStorage.setItem('pidor_cid', id); } return id; } catch (e) { return 'u_' + Math.random().toString(36).slice(2, 10); } })(),
       roomCode: null,
       clients: [],
       remoteSnapshot: null
@@ -1316,9 +1322,21 @@
       if (state.logs.length > 80) state.logs.pop();
     }
 
+    const voiceCache = {};
     let lastPlayedVoiceId = null;
-    function playVoiceData(dataUrl) {
-      if (!dataUrl || !SoundFX.enabled) return;
+    function showVoiceNotice(msg, isErr = true) {
+      const el = document.getElementById('voiceStatusNote');
+      if (!el) return;
+      if (!msg) { el.classList.add('hidden'); el.textContent = ''; return; }
+      el.textContent = msg;
+      el.style.color = isErr ? '#fda4af' : '#7dd3fc';
+      el.classList.remove('hidden');
+      setTimeout(() => { if (el.textContent === msg) el.classList.add('hidden'); }, 6000);
+    }
+
+    function playVoiceData(dataUrlOrId) {
+      const dataUrl = voiceCache[dataUrlOrId] || dataUrlOrId;
+      if (!dataUrl || !String(dataUrl).startsWith('data:') || !SoundFX.enabled) return;
       try {
         const audio = new Audio(dataUrl);
         audio.playsInline = true;
@@ -1328,7 +1346,8 @@
 
     function addVoiceMessage(author, voiceData, duration, senderIdx, voiceId) {
       const ts = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-      state.chat.push({ author, voiceData, duration, senderIdx, voiceId, time: ts });
+      if (voiceData && voiceId) voiceCache[voiceId] = voiceData;
+      state.chat.push({ author, hasVoice: true, duration, senderIdx, voiceId, time: ts });
       if (state.chat.length > 60) state.chat.shift();
     }
 
@@ -1589,7 +1608,7 @@
       };
       addLog(`⚠️ ${offender.name} завтыкал(а) (${reason})! Пауза на «по голимой».`);
       const taunter = randomOtherIdx(offenderIdx);
-      const gTxt = Math.random() < 0.5 ? 'По голимой!' : 'Завтыкал!'; state.shouts[taunter] = { text: gTxt + ' ⚡', expiresAt: Date.now() + 3200 }; SoundFX.speak(gTxt, taunter);
+      const gArr = ['По голимой!', 'Завтыкал!', 'Проснись, Вася!', 'Сюда его!']; const gTxt = gArr[Math.floor(Math.random() * gArr.length)]; state.shouts[taunter] = { text: gTxt + ' ⚡', expiresAt: Date.now() + 3200 }; SoundFX.speak(gTxt, taunter);
       SoundFX.take();
       renderAndSync('take');
     }
@@ -1869,7 +1888,7 @@
       addLog(`${p.name} забрал(а) нижнюю карту со стола: ${card.label}.`);
       if (p.hand.length >= 6) {
         const taunter = randomOtherIdx(state.turnIndex);
-        const hTxt = Math.random() < 0.5 ? 'Фу, нагрёб!' : 'Жара пошла!'; state.shouts[taunter] = { text: hTxt + ' 🔥', expiresAt: Date.now() + 3200 }; SoundFX.speak(hTxt, taunter);
+        const hArr = ['Фу, нагрёб!', 'Жара пошла!', 'Поезд приехал!', 'Куда столько?!', 'Карман не жмёт?']; const hTxt = hArr[Math.floor(Math.random() * hArr.length)]; state.shouts[taunter] = { text: hTxt + ' 🔥', expiresAt: Date.now() + 3200 }; SoundFX.speak(hTxt, taunter);
       }
 
       if (state.table.length === 0) checkPrikupAndExitOnEmptyTable();
@@ -1939,7 +1958,29 @@
       }
     }
 
+    function savePersistentSession() {
+      try {
+        if (net.mode === 'local') {
+          const copy = { ...state, botTimer: null, discardTimer: null, savedAt: Date.now() };
+          localStorage.setItem('pidor_saved_local_v1', JSON.stringify(copy));
+        } else {
+          const netSave = {
+            mode: net.mode,
+            roomCode: net.roomCode,
+            playerName: (document.getElementById('netPlayerNameInput').value || '').trim(),
+            savedAt: Date.now()
+          };
+          if (net.mode === 'host') {
+            netSave.state = { ...state, botTimer: null, discardTimer: null };
+            netSave.clients = net.clients;
+          }
+          localStorage.setItem('pidor_saved_net_v1', JSON.stringify(netSave));
+        }
+      } catch (e) {}
+    }
+
     function renderAndSync(sfx = null) {
+      savePersistentSession();
       render();
       broadcastNetState(sfx);
     }
@@ -2413,9 +2454,10 @@
         chatBox.innerHTML = view.chat.map((m) => {
           const isSelf = m.senderIdx === myIdx;
           const safeAuthor = String(m.author).replace(/</g, '&lt;');
-          if (m.voiceData) {
+          if (m.hasVoice || m.voiceData) {
             const dur = m.duration || 1;
-            return `<div class="${isSelf ? 'chat-msg-self' : ''}"><span style="color:#64748b;">[${m.time}]</span> <span class="chat-msg-author">${safeAuthor}:</span> <button type="button" class="voice-play-btn" data-voice="${m.voiceData}">▶ 🎙️ Голосовое (${dur}с)</button></div>`;
+            const key = m.voiceId || m.voiceData;
+            return `<div class="${isSelf ? 'chat-msg-self' : ''}"><span style="color:#64748b;">[${m.time}]</span> <span class="chat-msg-author">${safeAuthor}:</span> <button type="button" class="voice-play-btn" data-voice="${key}">▶ 🎙️ Голосовое (${dur}с)</button></div>`;
           }
           const safeText = String(m.text).replace(/</g, '&lt;');
           return `<div class="${isSelf ? 'chat-msg-self' : ''}"><span style="color:#64748b;">[${m.time}]</span> <span class="chat-msg-author">${safeAuthor}:</span> ${safeText}</div>`;
@@ -2455,603 +2497,4 @@
           const header = document.createElement('div');
           header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;';
           if (resp.status === 'given') {
-            header.innerHTML = `<span>${pl.avatar || ''} ${pl.name}</span><span style="color:#34d399;">Скинул голимую (${resp.card ? resp.card.label : 'карта'})</span>`;
-            row.appendChild(header);
-          } else if (resp.status === 'skipped') {
-            header.innerHTML = `<span>${pl.avatar || ''} ${pl.name}</span><span style="color:#94a3b8;">Не стал(а) давать</span>`;
-            row.appendChild(header);
-          } else {
-            const canChooseThis = !isOnline
-              ? (state.controlMode === 'manual' || pIdx === 0)
-              : (pIdx === myIdx);
-            header.innerHTML = `<span>${pl.avatar || ''} ${pl.name}</span><span style="color:#fbbf24;">Выбирает...</span>`;
-            row.appendChild(header);
-
-            if (canChooseThis) {
-              const cardsWrap = document.createElement('div');
-              cardsWrap.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;align-items:center;';
-              pl.openStack.forEach((c) => {
-                cardsWrap.appendChild(createCardElement(c, false, '', () => giveGolimaya(pIdx, c.id, myIdx), view.trumpSuit));
-              });
-              const skipBtn = document.createElement('button');
-              skipBtn.type = 'button';
-              skipBtn.className = 'btn-slate';
-              skipBtn.textContent = 'Не давать';
-              skipBtn.addEventListener('click', () => skipGolimaya(pIdx, myIdx));
-              cardsWrap.appendChild(skipBtn);
-              row.appendChild(cardsWrap);
-            }
-          }
-          gContent.appendChild(row);
-        });
-
-        const gFooter = document.getElementById('golimayaFooter');
-        gFooter.innerHTML = '';
-        const canContinue = net.mode !== 'client' && (!anyPending || net.mode === 'host');
-        if (net.mode !== 'client') {
-          const contBtn = document.createElement('button');
-          contBtn.type = 'button';
-          contBtn.className = 'btn-amber';
-          contBtn.textContent = anyPending ? 'Продолжить (пропустить ожидание)' : 'Продолжить игру';
-          contBtn.addEventListener('click', () => finishGolimaya(myIdx));
-          gFooter.appendChild(contBtn);
-        } else {
-          const waitSpan = document.createElement('span');
-          waitSpan.style.cssText = 'font-size:12px;color:#94a3b8;';
-          waitSpan.textContent = anyPending ? 'Ожидаем выбора игроков...' : 'Хост продолжает игру...';
-          gFooter.appendChild(waitSpan);
-        }
-
-        gModal.classList.remove('hidden');
-      } else {
-        gModal.classList.add('hidden');
-      }
-
-      if (view.phase === 'gameover') {
-        const rem = activePlayers(view.players);
-        const loser = rem[0] || view.players[view.turnIndex];
-        const loserIdx = view.players.indexOf(loser);
-        document.getElementById('modalTitle').textContent = `${loser.name} — пидор!`;
-        const nextP = view.prikupSizes[loserIdx];
-        const lossNum = Math.max(1, nextP - 2);
-        document.getElementById('modalBody').textContent =
-          `${loser.name} остаётся последним с картами и проигрывает (проигрыш №${lossNum}). В следующей партии у него будет уже ${nextP} карт(ы) в прикупе!`;
-        document.getElementById('modalNextBtn').classList.toggle('hidden', net.mode === 'client');
-        document.getElementById('gameModal').classList.remove('hidden');
-      } else {
-        document.getElementById('gameModal').classList.add('hidden');
-      }
-    }
-
-    // --- ONLINE MULTIPLAYER (MQTT over WebSocket) ---
-    const MQTT_BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
-
-    function showOnlineMsg(msg, isError = false) {
-      const el = document.getElementById('onlineModalMsg');
-      el.textContent = msg;
-      el.classList.remove('hidden', 'err');
-      if (isError) el.classList.add('err');
-    }
-
-    function leaveNetwork() {
-      try { if (net.mqttClient) net.mqttClient.end(true); } catch (e) {}
-      net.mode = 'local';
-      net.mqttClient = null;
-      net.roomCode = null;
-      net.clients = [];
-      net.remoteSnapshot = null;
-      document.getElementById('netBar').classList.add('hidden');
-      newDeal();
-    }
-
-    function hostOnlineRoom() {
-      if (typeof mqtt === 'undefined') { showOnlineMsg('Сетевая библиотека не загрузилась. Проверьте интернет.', true); return; }
-      try { if (net.mqttClient) net.mqttClient.end(true); } catch (e) {}
-      const code = 'PIDOR-' + Math.floor(1000 + Math.random() * 9000);
-      showOnlineMsg('Подключение к серверу...');
-
-      try {
-        const client = mqtt.connect(MQTT_BROKER_URL, {
-          clientId: 'pidor_host_' + Math.random().toString(16).slice(2, 10),
-          clean: true,
-          connectTimeout: 8000,
-          reconnectPeriod: 2000
-        });
-        net.mqttClient = client;
-
-        const failTimer = setTimeout(() => {
-          if (net.mode !== 'host') showOnlineMsg('Таймаут подключения. Проверьте интернет.', true);
-        }, 9000);
-
-        client.on('connect', () => {
-          clearTimeout(failTimer);
-          net.mode = 'host';
-          net.roomCode = code;
-          net.clients = [];
-          client.subscribe(`pidor_game/${code}/to_host`);
-
-          document.getElementById('onlineModal').classList.add('hidden');
-          document.getElementById('netBar').classList.remove('hidden');
-          document.getElementById('netRoomBadge').classList.remove('hidden');
-          document.getElementById('netRoomBadge').textContent = code;
-          document.getElementById('copyRoomBtn').classList.remove('hidden');
-          document.getElementById('netStatusText').textContent = 'Вы хост. Код:';
-          addLog(`Создана онлайн-комната ${code}. Передайте код другу!`);
-          newDeal();
-        });
-
-        client.on('message', (topic, message) => {
-          try {
-            const data = JSON.parse(message.toString());
-            if (!data || !data.clientId) return;
-
-            if (data.type === 'hello') {
-              let existing = net.clients.find((c) => c.clientId === data.clientId);
-              if (!existing) {
-                const used = net.clients.map((c) => c.playerIndex);
-                let assigned = -1;
-                for (let i = 1; i < state.playerCount; i++) {
-                  if (!used.includes(i)) { assigned = i; break; }
-                }
-                if (assigned === -1) {
-                  client.publish(`pidor_game/${code}/to_client/${data.clientId}`, JSON.stringify({
-                    type: 'error',
-                    message: 'Комната уже заполнена.'
-                  }));
-                  return;
-                }
-                const cleanName = data.name ? String(data.name).slice(0, 18) : `Игрок ${assigned + 1}`;
-                existing = { clientId: data.clientId, playerIndex: assigned, name: cleanName };
-                net.clients.push(existing);
-                if (state.players[assigned]) {
-                  state.players[assigned].name = cleanName;
-                  state.players[assigned].isBot = false;
-                }
-                addLog(`${cleanName} подключился(лась) за стол (Игрок ${assigned + 1}).`);
-              }
-              renderAndSync('chime');
-              return;
-            }
-
-            if (data.type === 'chat' && data.text) {
-              const found = net.clients.find((c) => c.clientId === data.clientId);
-              if (!found) return;
-              const p = state.players[found.playerIndex];
-              addChatMessage(p ? p.name : found.name, String(data.text).slice(0, 200), found.playerIndex);
-              SoundFX.msg();
-              renderAndSync('msg');
-              return;
-            }
-
-            if (data.type === 'action') {
-              const found = net.clients.find((c) => c.clientId === data.clientId);
-              if (!found) return;
-              const pIdx = found.playerIndex;
-              if (data.action === 'drawFromDeck') drawFromDeck(pIdx);
-              else if (data.action === 'placeDrawnOn') placeDrawnOn(data.payload.targetIdx, pIdx);
-              else if (data.action === 'throwOwnTopCard') throwOwnTopCard(data.payload.fromIdx, data.payload.targetIdx, pIdx);
-              else if (data.action === 'playBattleCard') playBattleCard(data.payload.playerIdx, data.payload.cardId, pIdx);
-              else if (data.action === 'takeBottomCard') takeBottomCard(pIdx);
-              else if (data.action === 'giveGolimaya') giveGolimaya(data.payload.giverIdx, data.payload.cardId, pIdx);
-              else if (data.action === 'skipGolimaya') skipGolimaya(data.payload.giverIdx, pIdx);
-              else if (data.action === 'finishGolimaya') finishGolimaya(pIdx);
-            }
-          } catch (e) {}
-        });
-
-        client.on('error', () => showOnlineMsg('Ошибка подключения к брокеру.', true));
-      } catch (e) {
-        showOnlineMsg('Не удалось запустить сетевой режим.', true);
-      }
-    }
-
-    function joinOnlineRoom() {
-      const code = (document.getElementById('joinRoomInput').value || '').trim().toUpperCase();
-      if (!code) { showOnlineMsg('Введите код комнаты (например, PIDOR-1234).', true); return; }
-      if (typeof mqtt === 'undefined') { showOnlineMsg('Сетевая библиотека не загрузилась.', true); return; }
-      try { if (net.mqttClient) net.mqttClient.end(true); } catch (e) {}
-      showOnlineMsg(`Подключение к ${code}...`);
-
-      try {
-        const client = mqtt.connect(MQTT_BROKER_URL, {
-          clientId: 'pidor_guest_' + Math.random().toString(16).slice(2, 10),
-          clean: true,
-          connectTimeout: 8000,
-          reconnectPeriod: 2000
-        });
-        net.mqttClient = client;
-
-        const failTimer = setTimeout(() => {
-          if (net.mode !== 'client') showOnlineMsg('Хост не отвечает или неверный код.', true);
-        }, 9000);
-
-        client.on('connect', () => {
-          client.subscribe(`pidor_game/${code}/to_client/${net.myClientId}`, () => {
-            const myName = (document.getElementById('netPlayerNameInput').value || '').trim() || 'Друг';
-            client.publish(`pidor_game/${code}/to_host`, JSON.stringify({
-              clientId: net.myClientId,
-              type: 'hello',
-              name: myName
-            }));
-          });
-        });
-
-        client.on('message', (topic, message) => {
-          try {
-            const data = JSON.parse(message.toString());
-            if (!data) return;
-            if (data.type === 'error') {
-              clearTimeout(failTimer);
-              showOnlineMsg(data.message || 'Не удалось войти в комнату.', true);
-              try { client.end(true); } catch (e) {}
-              return;
-            }
-            if (data.type === 'state') {
-              clearTimeout(failTimer);
-              if (net.mode !== 'client') {
-                net.mode = 'client';
-                net.roomCode = code;
-                document.getElementById('onlineModal').classList.add('hidden');
-                document.getElementById('netBar').classList.remove('hidden');
-                document.getElementById('netRoomBadge').classList.remove('hidden');
-                document.getElementById('netRoomBadge').textContent = code;
-                document.getElementById('copyRoomBtn').classList.add('hidden');
-                document.getElementById('netStatusText').textContent = 'Подключено к комнате:';
-              }
-              net.remoteSnapshot = data.snapshot;
-              if (data.snapshot && data.snapshot.chat && data.snapshot.chat.length > 0) {
-                const lastM = data.snapshot.chat[data.snapshot.chat.length - 1];
-                if (lastM.voiceData && lastM.voiceId && lastM.voiceId !== lastPlayedVoiceId && lastM.senderIdx !== data.snapshot.myPlayerIndex) {
-                  lastPlayedVoiceId = lastM.voiceId;
-                  playVoiceData(lastM.voiceData);
-                }
-              }
-              if (data.sfx === 'shout' && data.snapshot && data.snapshot.shouts) {
-                const entries = Object.entries(data.snapshot.shouts);
-                if (entries.length > 0) {
-                  entries.sort((a, b) => (b[1].expiresAt || 0) - (a[1].expiresAt || 0));
-                  const [sIdx, sObj] = entries[0];
-                  SoundFX.shout(sObj.text, Number(sIdx));
-                } else {
-                  SoundFX.shout();
-                }
-              } else if (data.sfx && SoundFX[data.sfx]) {
-                SoundFX[data.sfx]();
-              }
-              render();
-            }
-          } catch (e) {}
-        });
-
-        client.on('error', () => showOnlineMsg('Ошибка сети при подключении.', true));
-      } catch (e) {
-        showOnlineMsg('Не удалось подключиться.', true);
-      }
-    }
-
-    // --- EVENT LISTENERS ---
-    document.getElementById('soundToggleBtn').addEventListener('click', () => {
-      SoundFX.enabled = !SoundFX.enabled;
-      document.getElementById('soundToggleBtn').textContent = SoundFX.enabled ? '🔊' : '🔇';
-      if (SoundFX.enabled) SoundFX.chime();
-    });
-
-    document.getElementById('menuOpenBtn').addEventListener('click', () => {
-      document.getElementById('menuModal').classList.remove('hidden');
-    });
-    document.getElementById('closeMenuBtn').addEventListener('click', () => {
-      document.getElementById('menuModal').classList.add('hidden');
-    });
-    document.getElementById('closeMenuDoneBtn').addEventListener('click', () => {
-      document.getElementById('menuModal').classList.add('hidden');
-    });
-
-    document.getElementById('tabChatBtn').addEventListener('click', () => {
-      document.getElementById('tabChatBtn').classList.add('active');
-      document.getElementById('tabLogBtn').classList.remove('active');
-      document.getElementById('chatPane').classList.remove('hidden');
-      document.getElementById('logPane').classList.add('hidden');
-      document.getElementById('logActionsWrap').classList.add('hidden');
-    });
-
-    document.getElementById('tabLogBtn').addEventListener('click', () => {
-      document.getElementById('tabLogBtn').classList.add('active');
-      document.getElementById('tabChatBtn').classList.remove('active');
-      document.getElementById('logPane').classList.remove('hidden');
-      document.getElementById('chatPane').classList.add('hidden');
-      document.getElementById('logActionsWrap').classList.remove('hidden');
-    });
-
-    document.getElementById('chatForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const input = document.getElementById('chatInput');
-      const text = input.value.trim();
-      if (!text) return;
-      input.value = '';
-      SoundFX.msg();
-
-      if (net.mode === 'client') {
-        if (net.mqttClient && net.mqttClient.connected) {
-          net.mqttClient.publish(`pidor_game/${net.roomCode}/to_host`, JSON.stringify({
-            clientId: net.myClientId,
-            type: 'chat',
-            text
-          }));
-        }
-        return;
-      }
-
-      const senderName = state.players[0] ? state.players[0].name : 'Вы';
-      addChatMessage(senderName, text, 0);
-      renderAndSync('msg');
-    });
-
-    document.getElementById('playerCountSelect').addEventListener('change', (e) => {
-      state.playerCount = parseInt(e.target.value, 10);
-      state.prikupSizes = Array.from({ length: state.playerCount }, () => 2);
-      newDeal();
-    });
-    document.getElementById('deckSizeSelect').addEventListener('change', (e) => {
-      state.deckSize = parseInt(e.target.value, 10);
-      newDeal();
-    });
-    document.getElementById('controlModeSelect').addEventListener('change', (e) => {
-      state.controlMode = e.target.value;
-      newDeal();
-    });
-    function setGolimayaEnabled(val) {
-      if (net.mode === 'client') return;
-      state.golimayaEnabled = Boolean(val);
-      document.getElementById('golimayaToggle').checked = state.golimayaEnabled;
-      document.getElementById('onlineGolimayaToggle').checked = state.golimayaEnabled;
-      addLog(`Правило «По голимой» ${state.golimayaEnabled ? 'включено' : 'выключено'}.`);
-      renderAndSync();
-    }
-    document.getElementById('golimayaToggle').addEventListener('change', (e) => setGolimayaEnabled(e.target.checked));
-    document.getElementById('onlineGolimayaToggle').addEventListener('change', (e) => setGolimayaEnabled(e.target.checked));
-    document.getElementById('revealAllToggle').addEventListener('change', (e) => {
-      state.revealAll = e.target.checked;
-      render();
-    });
-    document.getElementById('newDealBtn').addEventListener('click', () => {
-      document.getElementById('menuModal').classList.add('hidden');
-      newDeal();
-    });
-    document.getElementById('modalNextBtn').addEventListener('click', newDeal);
-    document.getElementById('deckButton').addEventListener('click', () => {
-      SoundFX.unlock();
-      const myIdx = net.mode !== 'local' ? (net.remoteSnapshot ? net.remoteSnapshot.myPlayerIndex : 0) : null;
-      drawFromDeck(myIdx);
-    });
-
-    document.getElementById('onlineOpenBtn').addEventListener('click', () => {
-      SoundFX.unlock();
-      document.getElementById('onlineModalMsg').classList.add('hidden');
-      document.getElementById('onlineModal').classList.remove('hidden');
-    });
-    document.getElementById('closeOnlineModalBtn').addEventListener('click', () => {
-      document.getElementById('onlineModal').classList.add('hidden');
-    });
-    document.getElementById('hostRoomBtn').addEventListener('click', hostOnlineRoom);
-    document.getElementById('joinRoomBtn').addEventListener('click', joinOnlineRoom);
-    document.getElementById('leaveNetBtn').addEventListener('click', leaveNetwork);
-
-    document.getElementById('copyRoomBtn').addEventListener('click', () => {
-      if (!net.roomCode) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(net.roomCode).then(() => {
-          addLog(`Код комнаты ${net.roomCode} скопирован.`);
-          renderAndSync();
-        }).catch(() => {});
-      }
-    });
-
-    document.getElementById('copyLogBtn').addEventListener('click', () => {
-      const logsToCopy = net.mode === 'client' && net.remoteSnapshot ? net.remoteSnapshot.logs : state.logs;
-      const text = [...logsToCopy].reverse().join('\n');
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => addLog('Лог скопирован.')).catch(() => {});
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); } catch (e) {}
-        document.body.removeChild(ta);
-      }
-      render();
-    });
-    document.getElementById('clearLogBtn').addEventListener('click', () => {
-      state.logs = [];
-      renderAndSync();
-    });
-
-    function applyAppearance() {
-      document.body.setAttribute('data-theme', state.myTheme);
-      document.body.setAttribute('data-back', state.myBack);
-      document.querySelectorAll('#themePicker .style-opt').forEach((b) => {
-        b.classList.toggle('active', b.dataset.theme === state.myTheme);
-      });
-      document.querySelectorAll('#backPicker .style-opt').forEach((b) => {
-        b.classList.toggle('active', b.dataset.back === state.myBack);
-      });
-      document.querySelectorAll('#avatarPicker .avatar-pick').forEach((b) => {
-        b.classList.toggle('active', b.dataset.avatar === state.myAvatar);
-      });
-    }
-
-    const avGrid = document.getElementById('avatarPicker');
-    AVATARS.forEach((av) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'avatar-pick';
-      btn.dataset.avatar = av;
-      btn.textContent = av;
-      btn.addEventListener('click', () => {
-        state.myAvatar = av;
-        try { localStorage.setItem('pidor_avatar', av); } catch (e) {}
-        applyAppearance();
-        if (net.mode === 'client') {
-          if (net.mqttClient && net.mqttClient.connected) {
-            net.mqttClient.publish(`pidor_game/${net.roomCode}/to_host`, JSON.stringify({
-              clientId: net.myClientId,
-              type: 'avatar',
-              avatar: av
-            }));
-          }
-        } else if (state.players[0]) {
-          state.players[0].avatar = av;
-          renderAndSync();
-        }
-      });
-      avGrid.appendChild(btn);
-    });
-
-    document.querySelectorAll('#themePicker .style-opt').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.myTheme = btn.dataset.theme;
-        try { localStorage.setItem('pidor_theme', state.myTheme); } catch (e) {}
-        applyAppearance();
-      });
-    });
-
-    document.querySelectorAll('#backPicker .style-opt').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.myBack = btn.dataset.back;
-        try { localStorage.setItem('pidor_back', state.myBack); } catch (e) {}
-        applyAppearance();
-      });
-    });
-
-    document.getElementById('menuToStyleBtn').addEventListener('click', () => {
-      document.getElementById('menuModal').classList.add('hidden');
-      applyAppearance();
-      document.getElementById('styleModal').classList.remove('hidden');
-    });
-    document.getElementById('styleOpenBtn').addEventListener('click', () => {
-      applyAppearance();
-      document.getElementById('styleModal').classList.remove('hidden');
-    });
-    document.getElementById('closeStyleBtn').addEventListener('click', () => {
-      document.getElementById('styleModal').classList.add('hidden');
-    });
-    document.getElementById('closeStyleDoneBtn').addEventListener('click', () => {
-      document.getElementById('styleModal').classList.add('hidden');
-    });
-
-    document.querySelectorAll('#quickShoutsBar .shout-chip').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        SoundFX.unlock();
-        sendUserShout(btn.dataset.shout);
-      });
-    });
-
-    // Dock collapse toggle
-    let dockCollapsed = false;
-    document.getElementById('dockToggleBtn').addEventListener('click', () => {
-      dockCollapsed = !dockCollapsed;
-      document.getElementById('chatPane').classList.toggle('hidden', dockCollapsed && document.getElementById('tabChatBtn').classList.contains('active'));
-      document.getElementById('logPane').classList.toggle('hidden', dockCollapsed && document.getElementById('tabLogBtn').classList.contains('active'));
-      document.getElementById('dockToggleBtn').textContent = dockCollapsed ? '▴' : '▾';
-    });
-
-    // Cross-platform Voice Chat (PC + Android + iOS Safari)
-    const voiceState = { recorder: null, stream: null, chunks: [], startedAt: 0, timer: null, mimeType: '' };
-    const voiceBtn = document.getElementById('voiceBtn');
-
-    function stopVoiceRecording() {
-      if (voiceState.timer) { clearInterval(voiceState.timer); voiceState.timer = null; }
-      if (voiceState.recorder && voiceState.recorder.state !== 'inactive') {
-        try { voiceState.recorder.stop(); } catch (e) {}
-      }
-      voiceBtn.classList.remove('recording');
-      voiceBtn.textContent = '🎙️ Голос';
-    }
-
-    async function toggleVoiceRecording() {
-      SoundFX.unlock();
-      if (voiceState.recorder && voiceState.recorder.state === 'recording') {
-        stopVoiceRecording();
-        return;
-      }
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-        addChatMessage('Система', 'Микрофон недоступен в этом окне (откройте игру по HTTPS в обычном браузере).', -1);
-        render();
-        return;
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        voiceState.stream = stream;
-        const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac', ''];
-        const mime = candidates.find((m) => !m || MediaRecorder.isTypeSupported(m)) || '';
-        voiceState.mimeType = mime;
-        const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-        voiceState.recorder = recorder;
-        voiceState.chunks = [];
-        voiceState.startedAt = Date.now();
-
-        recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) voiceState.chunks.push(e.data); };
-        recorder.onstop = () => {
-          try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
-          const dur = Math.max(1, Math.round((Date.now() - voiceState.startedAt) / 1000));
-          const blob = new Blob(voiceState.chunks, { type: recorder.mimeType || voiceState.mimeType || 'audio/mp4' });
-          if (blob.size < 400) return;
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const dataUrl = reader.result;
-            const vId = 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-            if (net.mode === 'client') {
-              if (net.mqttClient && net.mqttClient.connected) {
-                net.mqttClient.publish(`pidor_game/${net.roomCode}/to_host`, JSON.stringify({
-                  clientId: net.myClientId,
-                  type: 'voice',
-                  voiceData: dataUrl,
-                  duration: dur,
-                  voiceId: vId
-                }));
-              }
-            } else {
-              const senderName = state.players[0] ? state.players[0].name : 'Вы';
-              lastPlayedVoiceId = vId;
-              addVoiceMessage(senderName, dataUrl, dur, 0, vId);
-              renderAndSync();
-            }
-          };
-          reader.readAsDataURL(blob);
-        };
-
-        recorder.start();
-        voiceBtn.classList.add('recording');
-        voiceBtn.textContent = '⏹️ Стоп (0с)';
-        voiceState.timer = setInterval(() => {
-          const sec = Math.floor((Date.now() - voiceState.startedAt) / 1000);
-          voiceBtn.textContent = `⏹️ Стоп (${sec}с)`;
-          if (sec >= 12) stopVoiceRecording();
-        }, 300);
-      } catch (e) {
-        const inIframe = (function() { try { return window.self !== window.top; } catch (err) { return true; } })();
-        let msg = 'Нет доступа к микрофону.';
-        if (inIframe) {
-          msg = 'Встроенное окно (Google Сайты / предпросмотр) запрещает доступ к микрофону. Чтобы работал голосовой чат, залейте файл на отдельный HTTPS-хостинг (например, Netlify Drop или GitHub Pages).';
-        } else if (e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError')) {
-          msg = 'Микрофон заблокирован в браузере: нажмите на значок настроек слева от адресной строки и выберите «Разрешить микрофон».';
-        } else if (e && e.name === 'NotFoundError') {
-          msg = 'На устройстве не найден микрофон.';
-        } else if (e && e.name === 'NotReadableError') {
-          msg = 'Микрофон занят другим приложением.';
-        } else if (e && e.name) {
-          msg = `Ошибка микрофона (${e.name}).`;
-        }
-        addChatMessage('Система', msg, -1);
-        render();
-      }
-    }
-
-    voiceBtn.addEventListener('click', toggleVoiceRecording);
-
-    SoundFX.initVoices();
-    applyAppearance();
-    newDeal();
-  </script>
-</body>
-</html>
+            header.innerHTML = `<span>${pl.avatar || ''} ${pl.name}</span><span style="color:#34d399;">Скинул голимую (${resp.card ? resp.card.label : 'карта'})
